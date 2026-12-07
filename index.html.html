@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>Weekly Agenda & Category Planner</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    boxShadow: {
+                        'soft': '0 2px 10px rgba(0, 0, 0, 0.04)',
+                        'card': '0 4px 14px rgba(15, 23, 42, 0.06)',
+                        'drag': '0 12px 24px -4px rgba(15, 23, 42, 0.18)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for clean table overflow */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Drag & Drop Visual Cues */
+        .drop-zone-active {
+            background-color: #eff6ff !important;
+            outline: 2px dashed #3b82f6;
+            outline-offset: -4px;
+        }
+
+        .dragging-source {
+            opacity: 0.45;
+            transform: scale(0.97);
+        }
+
+        /* Selected category ring for mobile Tap-to-Place mode */
+        .category-selected-ring {
+            outline: 3px solid #0f172a;
+            outline-offset: 2px;
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.25);
+        }
+
+        .tap-target-cell-hint {
+            background-color: rgba(79, 70, 229, 0.04);
+        }
+
+        /* Touch-friendly drag ghost */
+        .touch-drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.92;
+            transform: translate(-50%, -50%) scale(1.05);
+            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.22);
+        }
+
+        /* Subtle editable hover cue */
+        .editable-hover:hover {
+            background-color: rgba(15, 23, 42, 0.04);
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Application Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-soft">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                
+                <!-- Brand & Present Date Display -->
+                <div class="flex flex-wrap items-center justify-between sm:justify-start gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <rect x="3" y="4" width="18" height="18" rx="3" ry="3"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">Weekly Agenda Planner</h1>
+                            <p class="text-xs text-slate-500">Drag categories into time slots &amp; customize your week</p>
+                        </div>
+                    </div>
+
+                    <!-- Live Present Date Pill -->
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Today: <strong id="present-date-label" class="font-semibold">Loading...</strong></span>
+                    </div>
+                </div>
+
+                <!-- Month/Year Selector & Week Navigation -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Month Selector -->
+                    <div class="relative inline-flex items-center">
+                        <label for="month-select" class="sr-only">Select Month</label>
+                        <select id="month-select" class="appearance-none bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-sm font-medium rounded-xl pl-3.5 pr-8 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer transition">
+                            <option value="0">January</option>
+                            <option value="1">February</option>
+                            <option value="2">March</option>
+                            <option value="3">April</option>
+                            <option value="4">May</option>
+                            <option value="5">June</option>
+                            <option value="6">July</option>
+                            <option value="7">August</option>
+                            <option value="8">September</option>
+                            <option value="9">October</option>
+                            <option value="10">November</option>
+                            <option value="11">December</option>
+                        </select>
+                        <svg class="w-4 h-4 text-slate-500 pointer-events-none absolute right-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </div>
+
+                    <!-- Year Selector -->
+                    <div class="relative inline-flex items-center">
+                        <label for="year-select" class="sr-only">Select Year</label>
+                        <select id="year-select" class="appearance-none bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-sm font-medium rounded-xl pl-3.5 pr-8 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer transition">
+                        </select>
+                        <svg class="w-4 h-4 text-slate-500 pointer-events-none absolute right-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </div>
+
+                    <!-- Week Stepper Controls -->
+                    <div class="inline-flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                        <button id="prev-week-btn" type="button" title="Previous Week" class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                            </svg>
+                        </button>
+                        <button id="jump-today-week-btn" type="button" class="px-3 py-1 text-xs sm:text-sm font-semibold text-indigo-700 hover:bg-white rounded-lg transition">
+                            This Week
+                        </button>
+                        <button id="next-week-btn" type="button" title="Next Week" class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+        <!-- Category Palette Section -->
+        <section aria-label="Category Boxes" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-soft">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">Category Boxes</h2>
+                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600" id="category-count-badge">6 categories</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">Drag any box into a slot, or <strong>tap a box</strong> then <strong>tap any slot</strong> on mobile. Click pencil/text to rename.</p>
+                </div>
+
+                <!-- Create Category Button -->
+                <button id="open-new-category-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold shadow-sm transition cursor-pointer shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>New Category</span>
+                </button>
+            </div>
+
+            <!-- Inline Create Category Drawer (Hidden by default) -->
+            <div id="new-category-panel" class="hidden mb-4 p-4 rounded-xl bg-slate-50 border border-slate-200 transition-all">
+                <form id="new-category-form" class="flex flex-col md:flex-row md:items-end gap-3.5">
+                    <div class="flex-1">
+                        <label for="new-cat-name" class="block text-xs font-semibold text-slate-700 mb-1">Category Name</label>
+                        <input id="new-cat-name" type="text" maxlength="32" placeholder="e.g., Client Call, Gym, Coding..." required
+                            class="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+
+                    <!-- Color Mode Choice: Random vs Custom -->
+                    <div>
+                        <span class="block text-xs font-semibold text-slate-700 mb-1">Color Selection</span>
+                        <div class="inline-flex rounded-xl bg-white p-1 border border-slate-300">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="colorMode" value="random" checked class="sr-only peer">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 peer-checked:bg-indigo-600 peer-checked:text-white transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                    </svg>
+                                    Random Distinct
+                                </span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="colorMode" value="custom" class="sr-only peer">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 peer-checked:bg-indigo-600 peer-checked:text-white transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
+                                    </svg>
+                                    Pick Color
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Custom Color Picker Input (Shown when Pick Color selected) -->
+                    <div id="custom-color-picker-wrap" class="hidden items-center gap-2">
+                        <div>
+                            <label for="new-cat-color" class="block text-xs font-semibold text-slate-700 mb-1">Choose Color</label>
+                            <div class="flex items-center gap-2 bg-white border border-slate-300 rounded-xl px-2.5 py-1">
+                                <input id="new-cat-color" type="color" value="#0ea5e9" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0">
+                                <span id="new-cat-color-hex" class="text-xs font-mono text-slate-600 uppercase">#0EA5E9</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+                            Create Box
+                        </button>
+                        <button id="cancel-new-category-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-sm font-medium transition cursor-pointer">
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tap-to-Place Mobile/Desktop Helper Banner -->
+            <div id="tap-place-banner" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 text-xs sm:text-sm text-indigo-900">
+                    <span id="tap-place-swatch" class="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"></span>
+                    <span>Selected: <strong id="tap-place-name">Category</strong> — Tap any time slot below to place it</span>
+                </div>
+                <button id="cancel-tap-select-btn" type="button" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold shrink-0 cursor-pointer">
+                    Done / Cancel
+                </button>
+            </div>
+
+            <!-- Draggable Categories List -->
+            <div id="category-palette" class="flex flex-wrap gap-2.5 min-h-[44px]">
+                <!-- Populated dynamically via JS -->
+            </div>
+        </section>
+
+        <!-- Column View Filters & Table Actions Bar -->
+        <section aria-label="View Filters" class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:px-5 shadow-soft">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                
+                <!-- Filter Pills -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1.5">View Columns:</span>
+                    
+                    <button type="button" data-filter="all" class="view-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">
+                        Whole Week (Mon–Fri)
+                    </button>
+
+                    <button type="button" data-filter="today" id="filter-today-btn" class="view-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>Today Only</span>
+                    </button>
+
+                    <div class="h-4 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+
+                    <!-- Cumulative Day Ranges -->
+                    <button type="button" data-filter="range-2" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">
+                        Mon–Tue
+                    </button>
+                    <button type="button" data-filter="range-3" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">
+                        Mon–Wed
+                    </button>
+                    <button type="button" data-filter="range-4" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">
+                        Mon–Thu
+                    </button>
+
+                    <div class="h-4 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+
+                    <!-- Individual Day Buttons -->
+                    <button type="button" data-filter="day-0" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">Mon</button>
+                    <button type="button" data-filter="day-1" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">Tue</button>
+                    <button type="button" data-filter="day-2" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">Wed</button>
+                    <button type="button" data-filter="day-3" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">Thu</button>
+                    <button type="button" data-filter="day-4" class="view-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer">Fri</button>
+                </div>
+
+                <!-- Table Utility Actions -->
+                <div class="flex items-center gap-2 self-end xl:self-auto">
+                    <span id="active-week-range-badge" class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-lg">
+                        Dec 7 – Dec 11, 2026
+                    </span>
+                    <button id="clear-week-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer">
+                        Clear Week
+                    </button>
+                    <button id="reset-all-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                        Reset Defaults
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Schedule Table Grid -->
+        <section aria-label="Weekly Schedule Grid" class="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-left" id="schedule-table">
+                    <thead>
+                        <tr id="schedule-thead-row" class="bg-slate-100/90 border-b border-slate-200">
+                            <!-- Column 1 Header: Time -->
+                            <th class="w-36 sm:w-44 min-w-[130px] p-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 border-r border-slate-200 bg-slate-100 sticky left-0 z-10">
+                                <div class="flex items-center justify-between">
+                                    <span>Time Slot</span>
+                                    <span class="text-[10px] font-normal normal-case text-slate-400">Click to edit</span>
+                                </div>
+                            </th>
+                            <!-- Weekday Headers injected dynamically -->
+                        </tr>
+                    </thead>
+                    <tbody id="schedule-tbody" class="divide-y divide-slate-200">
+                        <!-- Rows injected dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Add Time Row Footer -->
+            <div class="bg-slate-50/80 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <button id="add-time-row-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>Add Time Row</span>
+                </button>
+                <p class="text-xs text-slate-400">
+                    Tip: Drag placed items between slots to move them, or click any placed item's text to add custom notes.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Custom Confirmation / Prompt Modal (Replaces native alert/confirm) -->
+    <div id="custom-modal-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 transform transition-all">
+            <h3 id="modal-title" class="text-base font-bold text-slate-900">Confirm Action</h3>
+            <p id="modal-message" class="text-sm text-slate-600 mt-1.5">Are you sure?</p>
+            <div class="mt-5 flex items-center justify-end gap-2">
+                <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                    Cancel
+                </button>
+                <button id="modal-confirm-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition cursor-pointer">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subtle Toast Notification -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * Weekly Schedule & Category Agenda Planner
+         * Complete single-file application with state persistence, drag-and-drop (mouse + touch),
+         * dynamic calendar weeks, inline editing, and column visibility filters.
+         */
+
+        // ==========================================
+        // 1. CONSTANTS & DEFAULT DATA
+        // ==========================================
+        const STORAGE_KEY = 'weekly_agenda_planner_v1';
+
+        const DEFAULT_TIME_SLOTS = [
+            '1pm~2pm',
+            '2pm~3pm',
+            '3pm~4pm',
+            '4pm~5pm',
+            '5pm~6pm',
+            '6pm~7pm'
+        ];
+
+        // 6 well-contrasted default categories
+        const DEFAULT_CATEGORIES = [
+            { id: 'cat-1', name: 'Deep Work', color: '#4f46e5' },      // Indigo
+            { id: 'cat-2', name: 'Meetings', color: '#0284c7' },       // Sky Blue
+            { id: 'cat-3', name: 'Study / Focus', color: '#059669' },  // Emerald
+            { id: 'cat-4', name: 'Personal', color: '#d97706' },       // Amber
+            { id: 'cat-5', name: 'Break / Exercise', color: '#e11d48' }, // Rose
+            { id: 'cat-6', name: 'Admin & Tasks', color: '#7c3aed' }   // Violet
+        ];
+
+        // Rich curated palette for "Random Distinct" color generation
+        const DISTINCT_COLOR_POOL = [
+            '#2563eb', '#0891b2', '#0d9488', '#16a34a', '#65a30d',
+            '#ca8a04', '#ea580c', '#dc2626', '#db2777', '#9333ea',
+            '#4f46e5', '#0284c7', '#059669', '#d97706', '#e11d48',
+            '#7c3aed', '#475569', '#be185d', '#15803d', '#b45309'
+        ];
+
+        const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const FULL_MONTHS = [
+            'January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'
+        ];
+
+        // ==========================================
+        // 2. APPLICATION STATE
+        // ==========================================
+        const realToday = new Date();
+        realToday.setHours(0, 0, 0, 0);
+
+        let state = {
+            categories: [],
+            timeSlots: [],
+            // schedules keyed by weekKey ("YYYY-MM-DD" of Monday) -> { "rowIdx-dayIdx": [ { uid, categoryId, text, color } ] }
+            schedules: {},
+            currentMonday: getMondayOfDate(realToday),
+            viewFilter: 'all', // 'all' | 'today' | 'range-2' | 'range-3' | 'range-4' | 'day-0'..'day-4'
+            selectedCategoryId: null // For one-handed Tap-to-Select / Tap-to-Place mode
+        };
+
+        // Drag state tracker
+        let dragContext = null; // { source: 'palette' | 'cell', categoryId, fromKey?, itemUid? }
+
+        // ==========================================
+        // 3. DATE & CALENDAR HELPERS
+        // ==========================================
+        function getMondayOfDate(dateObj) {
+            const d = new Date(dateObj);
+            d.setHours(0, 0, 0, 0);
+            const day = d.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+            // If Sunday (0), go back 6 days to Monday; otherwise go back (day - 1) days
+            const diff = day === 0 ? -6 : 1 - day;
+            d.setDate(d.getDate() + diff);
+            return d;
+        }
+
+        function formatDateKey(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function addDays(dateObj, days) {
+            const d = new Date(dateObj);
+            d.setDate(d.getDate() + days);
+            return d;
+        }
+
+        function isSameDay(d1, d2) {
+            return d1.getFullYear() === d2.getFullYear() &&
+                   d1.getMonth() === d2.getMonth() &&
+                   d1.getDate() === d2.getDate();
+        }
+
+        function getTodayWeekdayIndex() {
+            const day = realToday.getDay(); // 0 Sun, 1 Mon .. 5 Fri, 6 Sat
+            if (day >= 1 && day <= 5) return day - 1;
+            return 0; // Fallback to Monday if weekend
+        }
+
+        // Compute readable text contrast (white or dark slate) for any hex background
+        function getContrastTextColor(hexColor) {
+            const hex = hexColor.replace('#', '');
+            const r = parseInt(hex.substring(0, 2), 16) || 0;
+            const g = parseInt(hex.substring(2, 4), 16) || 0;
+            const b = parseInt(hex.substring(4, 6), 16) || 0;
+            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return luminance > 0.62 ? '#0f172a' : '#ffffff';
+        }
+
+        function generateDistinctColor() {
+            const usedColors = new Set(state.categories.map(c => c.color.toLowerCase()));
+            const available = DISTINCT_COLOR_POOL.filter(c => !usedColors.has(c.toLowerCase()));
+            if (available.length > 0) {
+                return available[Math.floor(Math.random() * available.length)];
+            }
+            // Generate balanced HSL color if pool exhausted
+            const hue = Math.floor(Math.random() * 360);
+            return hslToHex(hue, 72, 45);
+        }
+
+        function hslToHex(h, s, l) {
+            l /= 100;
+            const a = s * Math.min(l, 1 - l) / 100;
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * color).toString(16).padStart(2, '0');
+            };
+            return `#${f(0)}${f(8)}${f(4)}`;
+        }
+
+        // ==========================================
+        // 4. STORAGE & INITIALIZATION
+        // ==========================================
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state.categories = Array.isArray(parsed.categories) && parsed.categories.length
+                        ? parsed.categories
+                        : structuredClone(DEFAULT_CATEGORIES);
+                    state.timeSlots = Array.isArray(parsed.timeSlots) && parsed.timeSlots.length
+                        ? parsed.timeSlots
+                        : [...DEFAULT_TIME_SLOTS];
+                    state.schedules = parsed.schedules && typeof parsed.schedules === 'object'
+                        ? parsed.schedules
+                        : {};
+                    if (parsed.viewFilter) {
+                        state.viewFilter = parsed.viewFilter;
+                    }
+                } else {
+                    seedInitialSampleData();
+                }
+            } catch (err) {
+                console.error('Failed to load state:', err);
+                seedInitialSampleData();
+            }
+        }
+
+        function seedInitialSampleData() {
+            state.categories = structuredClone(DEFAULT_CATEGORIES);
+            state.timeSlots = [...DEFAULT_TIME_SLOTS];
+            state.schedules = {};
+
+            // Pre-populate a couple helpful sample items on the current week so user sees how it works immediately
+            const currentWeekKey = formatDateKey(getMondayOfDate(realToday));
+            state.schedules[currentWeekKey] = {
+                '0-0': [{ uid: 'sample-1', categoryId: 'cat-1', text: 'Deep Work', color: '#4f46e5' }],
+                '1-0': [{ uid: 'sample-2', categoryId: 'cat-2', text: 'Meetings', color: '#0284c7' }],
+                '2-2': [{ uid: 'sample-3', categoryId: 'cat-3', text: 'Study / Focus', color: '#059669' }],
+                '4-4': [{ uid: 'sample-4', categoryId: 'cat-5', text: 'Break / Exercise', color: '#e11d48' }]
+            };
+            saveState();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    categories: state.categories,
+                    timeSlots: state.timeSlots,
+                    schedules: state.schedules,
+                    viewFilter: state.viewFilter
+                }));
+            } catch (err) {
+                console.error('Failed to save state:', err);
+            }
+        }
+
+        // ==========================================
+        // 5. UI FEEDBACK (TOAST & MODAL)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-700 text-white' :
+                            type === 'warn' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-white';
+            toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2400);
+        }
+
+        function showConfirmModal(title, message, onConfirm) {
+            const backdrop = document.getElementById('custom-modal-backdrop');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex');
+
+            const cleanup = () => {
+                backdrop.classList.add('hidden');
+                backdrop.classList.remove('flex');
+                confirmBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+
+            confirmBtn.onclick = () => {
+                cleanup();
+                onConfirm();
+            };
+            cancelBtn.onclick = cleanup;
+        }
+
+        // ==========================================
+        // 6. RENDERING: HEADER & DATE CONTROLS
+        // ==========================================
+        function renderDateControls() {
+            // Present date banner
+            const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const presentStr = `${dayNames[realToday.getDay()]}, ${SHORT_MONTHS[realToday.getMonth()]} ${realToday.getDate()}, ${realToday.getFullYear()}`;
+            document.getElementById('present-date-label').textContent = presentStr;
+
+            // Populate year dropdown if empty
+            const yearSelect = document.getElementById('year-select');
+            if (yearSelect.options.length === 0) {
+                const baseYear = realToday.getFullYear();
+                for (let y = baseYear - 5; y <= baseYear + 5; y++) {
+                    const opt = document.createElement('option');
+                    opt.value = y;
+                    opt.textContent = y;
+                    yearSelect.appendChild(opt);
+                }
+            }
+
+            // Sync Month & Year selects with the currentMonday's Wednesday (mid-week month representation)
+            const midWeek = addDays(state.currentMonday, 2);
+            document.getElementById('month-select').value = midWeek.getMonth();
+            yearSelect.value = midWeek.getFullYear();
+
+            // Active week range badge
+            const friday = addDays(state.currentMonday, 4);
+            const startStr = `${SHORT_MONTHS[state.currentMonday.getMonth()]} ${state.currentMonday.getDate()}`;
+            const endStr = `${SHORT_MONTHS[friday.getMonth()]} ${friday.getDate()}, ${friday.getFullYear()}`;
+            document.getElementById('active-week-range-badge').textContent = `${startStr} – ${endStr}`;
+        }
+
+        // ==========================================
+        // 7. RENDERING: CATEGORY PALETTE
+        // ==========================================
+        function updateTapPlaceBanner() {
+            const banner = document.getElementById('tap-place-banner');
+            const selectedCat = state.categories.find(c => c.id === state.selectedCategoryId);
+            if (selectedCat) {
+                document.getElementById('tap-place-swatch').style.backgroundColor = selectedCat.color;
+                document.getElementById('tap-place-name').textContent = selectedCat.name;
+                banner.classList.remove('hidden');
+            } else {
+                state.selectedCategoryId = null;
+                banner.classList.add('hidden');
+            }
+        }
+
+        function toggleSelectCategoryForTap(categoryId) {
+            if (state.selectedCategoryId === categoryId) {
+                state.selectedCategoryId = null;
+            } else {
+                state.selectedCategoryId = categoryId;
+            }
+            updateTapPlaceBanner();
+            renderCategoryPalette();
+            renderScheduleTable();
+        }
+
+        function renderCategoryPalette() {
+            const palette = document.getElementById('category-palette');
+            const badge = document.getElementById('category-count-badge');
+            badge.textContent = `${state.categories.length} ${state.categories.length === 1 ? 'category' : 'categories'}`;
+
+            palette.innerHTML = '';
+
+            state.categories.forEach(cat => {
+                const textColor = getContrastTextColor(cat.color);
+                const isSelected = state.selectedCategoryId === cat.id;
+
+                const chip = document.createElement('div');
+                chip.className = `group relative inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl font-semibold text-xs sm:text-sm shadow-sm cursor-grab active:cursor-grabbing select-none transition-all hover:-translate-y-0.5 ${
+                    isSelected ? 'category-selected-ring' : ''
+                }`;
+                chip.style.backgroundColor = cat.color;
+                chip.style.color = textColor;
+                chip.draggable = true;
+                chip.dataset.categoryId = cat.id;
+
+                // Tap chip body to toggle Tap-to-Place selection (ideal for mobile thumbs)
+                chip.addEventListener('click', (e) => {
+                    if (e.target.closest('button') || label.isContentEditable) return;
+                    toggleSelectCategoryForTap(cat.id);
+                });
+
+                // Drag grip icon
+                const grip = document.createElement('span');
+                grip.className = 'opacity-70 text-xs leading-none';
+                grip.innerHTML = '⋮⋮';
+                chip.appendChild(grip);
+
+                // Editable Label Span
+                const label = document.createElement('span');
+                label.className = 'outline-none rounded px-1 transition';
+                label.textContent = cat.name;
+                label.title = 'Double-click or click pencil to edit name';
+                chip.appendChild(label);
+
+                // Inline edit trigger button
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.title = 'Rename category';
+                editBtn.className = 'opacity-75 hover:opacity-100 p-0.5 rounded transition cursor-pointer';
+                editBtn.innerHTML = `
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                    </svg>
+                `;
+                chip.appendChild(editBtn);
+
+                // Delete category button (only if > 1 category remains)
+                if (state.categories.length > 1) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.title = 'Delete category';
+                    delBtn.className = 'opacity-65 hover:opacity-100 p-0.5 rounded transition cursor-pointer';
+                    delBtn.innerHTML = `
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    `;
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        deleteCategory(cat.id);
+                    });
+                    chip.appendChild(delBtn);
+                }
+
+                // Inline Rename Handler
+                const startRename = (e) => {
+                    e.stopPropagation();
+                    chip.draggable = false;
+                    label.contentEditable = 'true';
+                    label.style.backgroundColor = 'rgba(255,255,255,0.25)';
+                    label.focus();
+
+                    // Select all text
+                    const range = document.createRange();
+                    range.selectNodeContents(label);
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+
+                    const finishRename = () => {
+                        label.contentEditable = 'false';
+                        label.style.backgroundColor = 'transparent';
+                        chip.draggable = true;
+                        const newName = label.textContent.trim();
+                        if (newName && newName !== cat.name) {
+                            const oldName = cat.name;
+                            cat.name = newName;
+                            // Sync placed items that still carry the unmodified default category name
+                            syncRenamedCategoryAcrossSchedules(cat.id, oldName, newName);
+                            saveState();
+                            renderScheduleTable();
+                            showToast(`Renamed to "${newName}"`, 'success');
+                        } else {
+                            label.textContent = cat.name;
+                        }
+                    };
+
+                    label.onblur = finishRename;
+                    label.onkeydown = (ev) => {
+                        if (ev.key === 'Enter') {
+                            ev.preventDefault();
+                            label.blur();
+                        } else if (ev.key === 'Escape') {
+                            label.textContent = cat.name;
+                            label.blur();
+                        }
+                    };
+                };
+
+                editBtn.addEventListener('click', startRename);
+                label.addEventListener('dblclick', startRename);
+
+                // Desktop HTML5 Drag Start
+                chip.addEventListener('dragstart', (e) => {
+                    if (label.isContentEditable) {
+                        e.preventDefault();
+                        return;
+                    }
+                    dragContext = {
+                        source: 'palette',
+                        categoryId: cat.id
+                    };
+                    chip.classList.add('dragging-source');
+                    e.dataTransfer.effectAllowed = 'copy';
+                    e.dataTransfer.setData('text/plain', JSON.stringify(dragContext));
+                });
+
+                chip.addEventListener('dragend', () => {
+                    chip.classList.remove('dragging-source');
+                    dragContext = null;
+                    clearDropHighlights();
+                });
+
+                // Touch Drag Support for Mobile/Tablet
+                attachTouchDrag(chip, () => ({
+                    source: 'palette',
+                    categoryId: cat.id,
+                    label: cat.name,
+                    color: cat.color
+                }));
+
+                palette.appendChild(chip);
+            });
+        }
+
+        function syncRenamedCategoryAcrossSchedules(categoryId, oldName, newName) {
+            Object.values(state.schedules).forEach(weekMap => {
+                Object.values(weekMap).forEach(items => {
+                    items.forEach(item => {
+                        if (item.categoryId === categoryId && item.text === oldName) {
+                            item.text = newName;
+                        }
+                    });
+                });
+            });
+        }
+
+        function deleteCategory(categoryId) {
+            const cat = state.categories.find(c => c.id === categoryId);
+            if (!cat) return;
+            state.categories = state.categories.filter(c => c.id !== categoryId);
+            saveState();
+            renderCategoryPalette();
+            showToast(`Removed "${cat.name}" category`);
+        }
+
+        // ==========================================
+        // 8. RENDERING: SCHEDULE TABLE & FILTERS
+        // ==========================================
+        function getVisibleDayIndices() {
+            const f = state.viewFilter;
+            if (f === 'all') return [0, 1, 2, 3, 4];
+            if (f === 'today') return [getTodayWeekdayIndex()];
+            if (f === 'range-2') return [0, 1];
+            if (f === 'range-3') return [0, 1, 2];
+            if (f === 'range-4') return [0, 1, 2, 3];
+            if (f.startsWith('day-')) {
+                const idx = parseInt(f.split('-')[1], 10);
+                return [idx];
+            }
+            return [0, 1, 2, 3, 4];
+        }
+
+        function updateFilterButtonsUI() {
+            document.querySelectorAll('.view-filter-btn').forEach(btn => {
+                const isActive = btn.dataset.filter === state.viewFilter;
+                if (isActive) {
+                    btn.className = 'view-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer bg-indigo-600 text-white shadow-sm inline-flex items-center gap-1.5';
+                } else {
+                    btn.className = 'view-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-slate-200/80 text-slate-700 inline-flex items-center gap-1.5';
+                }
+            });
+        }
+
+        function renderScheduleTable() {
+            const theadRow = document.getElementById('schedule-thead-row');
+            const tbody = document.getElementById('schedule-tbody');
+            const visibleDays = getVisibleDayIndices();
+            const weekKey = formatDateKey(state.currentMonday);
+            const weekSchedule = state.schedules[weekKey] || {};
+
+            // Rebuild Header Columns (keep 1st Time column)
+            while (theadRow.children.length > 1) {
+                theadRow.removeChild(theadRow.lastChild);
+            }
+
+            visibleDays.forEach(dayIdx => {
+                const colDate = addDays(state.currentMonday, dayIdx);
+                const isTodayCol = isSameDay(colDate, realToday);
+
+                const th = document.createElement('th');
+                th.className = `p-3.5 text-left border-r last:border-r-0 border-slate-200 min-w-[175px] transition-colors ${
+                    isTodayCol ? 'bg-indigo-50/90' : 'bg-slate-100/90'
+                }`;
+
+                const dateLabel = `${SHORT_MONTHS[colDate.getMonth()]} ${colDate.getDate()}`;
+                th.innerHTML = `
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-bold uppercase tracking-wider ${isTodayCol ? 'text-indigo-700' : 'text-slate-700'}">
+                                    ${WEEKDAY_NAMES[dayIdx]}
+                                </span>
+                                ${isTodayCol ? '<span class="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-indigo-600 text-white">Today</span>' : ''}
+                            </div>
+                            <div class="text-xs font-medium ${isTodayCol ? 'text-indigo-600' : 'text-slate-500'} mt-0.5">
+                                ${dateLabel}, ${colDate.getFullYear()}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                theadRow.appendChild(th);
+            });
+
+            // Rebuild Body Rows
+            tbody.innerHTML = '';
+
+            state.timeSlots.forEach((timeLabel, rowIdx) => {
+                const tr = document.createElement('tr');
+                tr.className = 'group/row hover:bg-slate-50/40 transition-colors';
+
+                // 1st Column: Editable Time Slot
+                const timeTd = document.createElement('td');
+                timeTd.className = 'p-2.5 sm:p-3 border-r border-slate-200 bg-white group-hover/row:bg-slate-50/90 sticky left-0 z-10 align-middle';
+
+                const timeWrap = document.createElement('div');
+                timeWrap.className = 'flex items-center justify-between gap-1';
+
+                const timeInput = document.createElement('input');
+                timeInput.type = 'text';
+                timeInput.value = timeLabel;
+                timeInput.ariaLabel = `Time slot ${rowIdx + 1}`;
+                timeInput.className = 'w-full font-mono text-xs sm:text-sm font-semibold text-slate-700 bg-transparent editable-hover px-2 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg transition';
+
+                timeInput.addEventListener('change', (e) => {
+                    const val = e.target.value.trim();
+                    if (val) {
+                        state.timeSlots[rowIdx] = val;
+                        saveState();
+                        showToast('Time slot updated');
+                    } else {
+                        e.target.value = state.timeSlots[rowIdx];
+                    }
+                });
+
+                timeInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.target.blur();
+                    }
+                });
+
+                timeWrap.appendChild(timeInput);
+
+                // Remove row button (shown on row hover if > 1 row)
+                if (state.timeSlots.length > 1) {
+                    const delRowBtn = document.createElement('button');
+                    delRowBtn.type = 'button';
+                    delRowBtn.title = 'Remove time row';
+                    delRowBtn.className = 'opacity-0 group-hover/row:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer shrink-0';
+                    delRowBtn.innerHTML = `
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                    `;
+                    delRowBtn.addEventListener('click', () => removeTimeRow(rowIdx));
+                    timeWrap.appendChild(delRowBtn);
+                }
+
+                timeTd.appendChild(timeWrap);
+                tr.appendChild(timeTd);
+
+                // Columns 2..6: Day Schedule Cells
+                visibleDays.forEach(dayIdx => {
+                    const colDate = addDays(state.currentMonday, dayIdx);
+                    const isTodayCol = isSameDay(colDate, realToday);
+                    const cellKey = `${rowIdx}-${dayIdx}`;
+                    const cellItems = weekSchedule[cellKey] || [];
+
+                    const td = document.createElement('td');
+                    td.dataset.cellKey = cellKey;
+                    td.className = `schedule-drop-cell p-2 border-r last:border-r-0 border-slate-200 align-top min-h-[76px] h-20 transition-colors ${
+                        isTodayCol ? 'bg-indigo-50/25' : ''
+                    }`;
+
+                    // Container inside cell for stacked category blocks
+                    const stack = document.createElement('div');
+                    stack.className = 'flex flex-col gap-1.5 min-h-[60px]';
+
+                    cellItems.forEach(item => {
+                        const card = createPlacedItemElement(weekKey, cellKey, item);
+                        stack.appendChild(card);
+                    });
+
+                    // Subtle empty drop hint
+                    if (cellItems.length === 0) {
+                        const placeholder = document.createElement('div');
+                        placeholder.className = `h-full min-h-[56px] rounded-xl border border-dashed ${
+                            state.selectedCategoryId ? 'border-indigo-300 bg-indigo-50/40 text-indigo-500 font-medium' : 'border-transparent hover:border-slate-300 text-slate-300'
+                        } flex items-center justify-center text-[11px] select-none transition`;
+                        placeholder.textContent = state.selectedCategoryId ? '+ Tap to place' : 'Drop box here';
+                        stack.appendChild(placeholder);
+                    }
+
+                    // Tap cell to place currently selected category (Mobile Tap-to-Place mode)
+                    td.addEventListener('click', (e) => {
+                        if (!state.selectedCategoryId) return;
+                        if (e.target.closest('button') || e.target.isContentEditable) return;
+                        placeCategoryInCell(weekKey, cellKey, state.selectedCategoryId);
+                    });
+
+                    // Dragover / Drop Events
+                    td.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = dragContext?.source === 'cell' ? 'move' : 'copy';
+                        td.classList.add('drop-zone-active');
+                    });
+
+                    td.addEventListener('dragleave', (e) => {
+                        if (!td.contains(e.relatedTarget)) {
+                            td.classList.remove('drop-zone-active');
+                        }
+                    });
+
+                    td.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        td.classList.remove('drop-zone-active');
+                        handleDropOnCell(weekKey, cellKey);
+                    });
+
+                    td.appendChild(stack);
+                    tr.appendChild(td);
+                });
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        function createPlacedItemElement(weekKey, cellKey, item) {
+            const cat = state.categories.find(c => c.id === item.categoryId);
+            const bgColor = cat ? cat.color : (item.color || '#4f46e5');
+            const textColor = getContrastTextColor(bgColor);
+
+            const box = document.createElement('div');
+            box.className = 'group/item relative flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm cursor-grab active:cursor-grabbing transition-transform hover:scale-[1.01]';
+            box.style.backgroundColor = bgColor;
+            box.style.color = textColor;
+            box.draggable = true;
+
+            // Editable agenda note inside the dropped box
+            const textSpan = document.createElement('span');
+            textSpan.className = 'flex-1 break-words leading-snug outline-none rounded px-1 cursor-text';
+            textSpan.textContent = item.text;
+            textSpan.title = 'Click to edit note inside this slot';
+
+            textSpan.addEventListener('click', (e) => {
+                e.stopPropagation();
+                box.draggable = false;
+                textSpan.contentEditable = 'true';
+                textSpan.style.backgroundColor = 'rgba(255,255,255,0.25)';
+                textSpan.focus();
+
+                const saveEdit = () => {
+                    textSpan.contentEditable = 'false';
+                    textSpan.style.backgroundColor = 'transparent';
+                    box.draggable = true;
+                    const updated = textSpan.textContent.trim();
+                    if (updated) {
+                        item.text = updated;
+                    } else {
+                        textSpan.textContent = item.text;
+                    }
+                    saveState();
+                };
+
+                textSpan.onblur = saveEdit;
+                textSpan.onkeydown = (ev) => {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        textSpan.blur();
+                    } else if (ev.key === 'Escape') {
+                        textSpan.textContent = item.text;
+                        textSpan.blur();
+                    }
+                };
+            });
+
+            box.appendChild(textSpan);
+
+            // Remove item from cell button
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.title = 'Remove from slot';
+            removeBtn.className = 'opacity-70 hover:opacity-100 p-0.5 rounded-md transition cursor-pointer shrink-0';
+            removeBtn.innerHTML = `
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            `;
+            removeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                removeItemFromCell(weekKey, cellKey, item.uid);
+            });
+            box.appendChild(removeBtn);
+
+            // Dragging existing placed item to another cell
+            box.addEventListener('dragstart', (e) => {
+                if (textSpan.isContentEditable) {
+                    e.preventDefault();
+                    return;
+                }
+                e.stopPropagation();
+                dragContext = {
+                    source: 'cell',
+                    fromKey: cellKey,
+                    itemUid: item.uid,
+                    categoryId: item.categoryId
+                };
+                box.classList.add('dragging-source');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', JSON.stringify(dragContext));
+            });
+
+            box.addEventListener('dragend', () => {
+                box.classList.remove('dragging-source');
+                dragContext = null;
+                clearDropHighlights();
+            });
+
+            // Touch support for moving placed items
+            attachTouchDrag(box, () => ({
+                source: 'cell',
+                fromKey: cellKey,
+                itemUid: item.uid,
+                categoryId: item.categoryId,
+                label: item.text,
+                color: bgColor
+            }));
+
+            return box;
+        }
+
+        // ==========================================
+        // 9. DRAG & DROP LOGIC (MOUSE + TOUCH)
+        // ==========================================
+        function placeCategoryInCell(weekKey, targetCellKey, categoryId) {
+            const cat = state.categories.find(c => c.id === categoryId);
+            if (!cat) return;
+
+            if (!state.schedules[weekKey]) {
+                state.schedules[weekKey] = {};
+            }
+            if (!state.schedules[weekKey][targetCellKey]) {
+                state.schedules[weekKey][targetCellKey] = [];
+            }
+
+            const newItem = {
+                uid: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                categoryId: cat.id,
+                text: cat.name,
+                color: cat.color
+            };
+            state.schedules[weekKey][targetCellKey].push(newItem);
+            saveState();
+            renderScheduleTable();
+        }
+
+        function handleDropOnCell(weekKey, targetCellKey) {
+            if (!dragContext) return;
+
+            if (dragContext.source === 'palette') {
+                placeCategoryInCell(weekKey, targetCellKey, dragContext.categoryId);
+            } else if (dragContext.source === 'cell') {
+                if (!state.schedules[weekKey]) {
+                    state.schedules[weekKey] = {};
+                }
+                if (!state.schedules[weekKey][targetCellKey]) {
+                    state.schedules[weekKey][targetCellKey] = [];
+                }
+                const { fromKey, itemUid } = dragContext;
+                if (fromKey === targetCellKey) return;
+
+                const sourceList = state.schedules[weekKey][fromKey] || [];
+                const idx = sourceList.findIndex(i => i.uid === itemUid);
+                if (idx !== -1) {
+                    const [movedItem] = sourceList.splice(idx, 1);
+                    state.schedules[weekKey][targetCellKey].push(movedItem);
+                    saveState();
+                    renderScheduleTable();
+                }
+            }
+        }
+
+        function removeItemFromCell(weekKey, cellKey, itemUid) {
+            if (!state.schedules[weekKey] || !state.schedules[weekKey][cellKey]) return;
+            state.schedules[weekKey][cellKey] = state.schedules[weekKey][cellKey].filter(i => i.uid !== itemUid);
+            saveState();
+            renderScheduleTable();
+        }
+
+        function clearDropHighlights() {
+            document.querySelectorAll('.drop-zone-active').forEach(el => el.classList.remove('drop-zone-active'));
+        }
+
+        // Touch drag-and-drop polyfill for smooth mobile/tablet usage
+        function attachTouchDrag(element, getPayloadFn) {
+            let ghost = null;
+            let activePayload = null;
+            let startX = 0;
+            let startY = 0;
+            let isDragging = false;
+
+            element.addEventListener('touchstart', (e) => {
+                if (e.target.closest('button') || e.target.isContentEditable) return;
+                const touch = e.touches[0];
+                startX = touch.clientX;
+                startY = touch.clientY;
+                isDragging = false;
+                activePayload = getPayloadFn();
+            }, { passive: true });
+
+            element.addEventListener('touchmove', (e) => {
+                if (!activePayload) return;
+                const touch = e.touches[0];
+                const dx = Math.abs(touch.clientX - startX);
+                const dy = Math.abs(touch.clientY - startY);
+
+                if (!isDragging && (dx > 8 || dy > 8)) {
+                    isDragging = true;
+                    dragContext = activePayload;
+
+                    ghost = document.createElement('div');
+                    ghost.className = 'touch-drag-ghost px-3.5 py-2 rounded-xl text-xs font-bold';
+                    ghost.style.backgroundColor = activePayload.color;
+                    ghost.style.color = getContrastTextColor(activePayload.color);
+                    ghost.textContent = activePayload.label;
+                    document.body.appendChild(ghost);
+                }
+
+                if (isDragging && ghost) {
+                    e.preventDefault();
+                    ghost.style.left = `${touch.clientX}px`;
+                    ghost.style.top = `${touch.clientY}px`;
+
+                    clearDropHighlights();
+                    const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+                    const cell = elemBelow?.closest('.schedule-drop-cell');
+                    if (cell) {
+                        cell.classList.add('drop-zone-active');
+                    }
+                }
+            }, { passive: false });
+
+            element.addEventListener('touchend', (e) => {
+                if (isDragging && ghost) {
+                    const touch = e.changedTouches[0];
+                    ghost.remove();
+                    ghost = null;
+                    clearDropHighlights();
+
+                    const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+                    const cell = elemBelow?.closest('.schedule-drop-cell');
+                    if (cell && cell.dataset.cellKey) {
+                        const weekKey = formatDateKey(state.currentMonday);
+                        handleDropOnCell(weekKey, cell.dataset.cellKey);
+                    }
+                }
+                activePayload = null;
+                dragContext = null;
+                isDragging = false;
+            });
+        }
+
+        // ==========================================
+        // 10. EVENT HANDLERS & CONTROLS
+        // ==========================================
+        function removeTimeRow(rowIdx) {
+            const weekKey = formatDateKey(state.currentMonday);
+            state.timeSlots.splice(rowIdx, 1);
+
+            // Re-index rows across all saved weeks so items stay aligned with their time slots
+            Object.keys(state.schedules).forEach(wk => {
+                const oldMap = state.schedules[wk];
+                const newMap = {};
+                Object.keys(oldMap).forEach(key => {
+                    const [rStr, dStr] = key.split('-');
+                    const r = parseInt(rStr, 10);
+                    if (r < rowIdx) {
+                        newMap[key] = oldMap[key];
+                    } else if (r > rowIdx) {
+                        newMap[`${r - 1}-${dStr}`] = oldMap[key];
+                    }
+                });
+                state.schedules[wk] = newMap;
+            });
+
+            saveState();
+            renderScheduleTable();
+            showToast('Time row removed');
+        }
+
+        function bindEvents() {
+            // Month & Year selectors
+            const monthSelect = document.getElementById('month-select');
+            const yearSelect = document.getElementById('year-select');
+
+            const jumpToSelectedMonthYear = () => {
+                const y = parseInt(yearSelect.value, 10);
+                const m = parseInt(monthSelect.value, 10);
+                // Find the Monday of the first week containing the 1st of that month
+                const firstOfMonth = new Date(y, m, 1);
+                let mon = getMondayOfDate(firstOfMonth);
+                // If that Monday falls in the previous month and Friday is before the 4th, step to first full week in month
+                if (mon.getMonth() !== m && addDays(mon, 4).getDate() < 4) {
+                    mon = addDays(mon, 7);
+                }
+                state.currentMonday = mon;
+                renderDateControls();
+                renderScheduleTable();
+            };
+
+            monthSelect.addEventListener('change', jumpToSelectedMonthYear);
+            yearSelect.addEventListener('change', jumpToSelectedMonthYear);
+
+            // Week navigation buttons
+            document.getElementById('prev-week-btn').addEventListener('click', () => {
+                state.currentMonday = addDays(state.currentMonday, -7);
+                renderDateControls();
+                renderScheduleTable();
+            });
+
+            document.getElementById('next-week-btn').addEventListener('click', () => {
+                state.currentMonday = addDays(state.currentMonday, 7);
+                renderDateControls();
+                renderScheduleTable();
+            });
+
+            document.getElementById('jump-today-week-btn').addEventListener('click', () => {
+                state.currentMonday = getMondayOfDate(realToday);
+                renderDateControls();
+                renderScheduleTable();
+                showToast('Jumped to current week');
+            });
+
+            // Column view filters
+            document.querySelectorAll('.view-filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const filter = btn.dataset.filter;
+                    state.viewFilter = filter;
+                    if (filter === 'today') {
+                        state.currentMonday = getMondayOfDate(realToday);
+                        renderDateControls();
+                    }
+                    saveState();
+                    updateFilterButtonsUI();
+                    renderScheduleTable();
+                });
+            });
+
+            // New Category Drawer Toggle & Form
+            const newCatPanel = document.getElementById('new-category-panel');
+            const newCatNameInput = document.getElementById('new-cat-name');
+            const customPickerWrap = document.getElementById('custom-color-picker-wrap');
+            const colorInput = document.getElementById('new-cat-color');
+            const colorHexLabel = document.getElementById('new-cat-color-hex');
+
+            document.getElementById('open-new-category-btn').addEventListener('click', () => {
+                newCatPanel.classList.remove('hidden');
+                newCatNameInput.focus();
+            });
+
+            document.getElementById('cancel-tap-select-btn').addEventListener('click', () => {
+                state.selectedCategoryId = null;
+                updateTapPlaceBanner();
+                renderCategoryPalette();
+                renderScheduleTable();
+            });
+
+            document.getElementById('cancel-new-category-btn').addEventListener('click', () => {
+                newCatPanel.classList.add('hidden');
+                document.getElementById('new-category-form').reset();
+                customPickerWrap.classList.add('hidden');
+                customPickerWrap.classList.remove('flex');
+            });
+
+            document.querySelectorAll('input[name="colorMode"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    if (e.target.value === 'custom') {
+                        customPickerWrap.classList.remove('hidden');
+                        customPickerWrap.classList.add('flex');
+                    } else {
+                        customPickerWrap.classList.add('hidden');
+                        customPickerWrap.classList.remove('flex');
+                    }
+                });
+            });
+
+            colorInput.addEventListener('input', (e) => {
+                colorHexLabel.textContent = e.target.value.toUpperCase();
+            });
+
+            document.getElementById('new-category-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const name = newCatNameInput.value.trim();
+                if (!name) return;
+
+                const mode = document.querySelector('input[name="colorMode"]:checked').value;
+                const chosenColor = mode === 'custom' ? colorInput.value : generateDistinctColor();
+
+                state.categories.push({
+                    id: 'cat-' + Date.now(),
+                    name,
+                    color: chosenColor
+                });
+
+                saveState();
+                renderCategoryPalette();
+                showToast(`Created "${name}"`, 'success');
+
+                e.target.reset();
+                customPickerWrap.classList.add('hidden');
+                customPickerWrap.classList.remove('flex');
+                newCatPanel.classList.add('hidden');
+            });
+
+            // Add Time Row
+            document.getElementById('add-time-row-btn').addEventListener('click', () => {
+                const lastSlot = state.timeSlots[state.timeSlots.length - 1] || '7pm~8pm';
+                // Attempt smart increment (e.g. "6pm~7pm" -> "7pm~8pm")
+                const match = lastSlot.match(/(\d+)(am|pm)~(\d+)(am|pm)/i);
+                let nextLabel = '7pm~8pm';
+                if (match) {
+                    let endHour = parseInt(match[3], 10);
+                    let endPeriod = match[4].toLowerCase();
+                    let nextEndHour = endHour === 12 ? 1 : endHour + 1;
+                    let nextEndPeriod = (endHour === 11) ? (endPeriod === 'am' ? 'pm' : 'am') : endPeriod;
+                    nextLabel = `${endHour}${endPeriod}~${nextEndHour}${nextEndPeriod}`;
+                }
+                state.timeSlots.push(nextLabel);
+                saveState();
+                renderScheduleTable();
+                showToast(`Added row "${nextLabel}"`);
+            });
+
+            // Clear Current Week
+            document.getElementById('clear-week-btn').addEventListener('click', () => {
+                const weekKey = formatDateKey(state.currentMonday);
+                showConfirmModal(
+                    'Clear This Week?',
+                    'Remove all scheduled boxes from the currently displayed week?',
+                    () => {
+                        delete state.schedules[weekKey];
+                        saveState();
+                        renderScheduleTable();
+                        showToast('Current week cleared');
+                    }
+                );
+            });
+
+            // Reset All Defaults
+            document.getElementById('reset-all-btn').addEventListener('click', () => {
+                showConfirmModal(
+                    'Reset Everything?',
+                    'This will restore the default 6 categories, default time slots (1pm~7pm), and sample schedule.',
+                    () => {
+                        localStorage.removeItem(STORAGE_KEY);
+                        state.currentMonday = getMondayOfDate(realToday);
+                        state.viewFilter = 'all';
+                        seedInitialSampleData();
+                        renderDateControls();
+                        renderCategoryPalette();
+                        updateFilterButtonsUI();
+                        renderScheduleTable();
+                        showToast('Planner reset to defaults', 'success');
+                    }
+                );
+            });
+        }
+
+        // ==========================================
+        // 11. BOOTSTRAP
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            bindEvents();
+            renderDateControls();
+            renderCategoryPalette();
+            updateFilterButtonsUI();
+            renderScheduleTable();
+        });
+    </script>
+</body>
+</html>
